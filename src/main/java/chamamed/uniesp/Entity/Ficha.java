@@ -7,44 +7,59 @@ import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDateTime;
 
+// Define a classe Ficha como uma entidade do banco de dados.
 @Entity
 public class Ficha {
 
+    // Identificador único da ficha, gerado automaticamente pelo banco.
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // Número identificador da ficha, que não pode ser nulo nem repetido.
     @Column(nullable = false, unique = true)
     private String numeroFicha;
 
+    // Relacionamento muitos para um: várias fichas podem pertencer ao mesmo paciente.
+    // A ficha precisa obrigatoriamente estar associada a um paciente.
     @NotNull(message = "O paciente é obrigatório")
     @ManyToOne(optional = false)
     @JoinColumn(name = "paciente_id", nullable = false)
     private PacienteEntity paciente;
 
+    // Relacionamento muitos para um: várias fichas podem pertencer à mesma especialidade.
     @NotNull(message = "A especialidade é obrigatória")
     @ManyToOne(optional = false)
     @JoinColumn(name = "especialidade_id", nullable = false)
     private Especialidade especialidade;
 
+    // Define a prioridade do atendimento utilizando um Enum.
+    // Os valores são armazenados como texto no banco de dados.
     @NotNull(message = "A prioridade é obrigatória")
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private PrioridadeFicha prioridade;
 
+    // Registra automaticamente a data e a hora de emissão da ficha.
     @Column(nullable = false)
     private LocalDateTime dataHoraEmissao;
 
+    // Armazena o status atual da ficha, também utilizando um Enum.
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private StatusFicha status;
 
+    // Registra quando o paciente foi chamado para atendimento.
     private LocalDateTime dataHoraChamada;
 
+    // Registra quando a ficha foi cancelada.
     private LocalDateTime dataHoraCancelamento;
 
+    // Armazena a justificativa do cancelamento.
     private String motivoCancelamento;
 
+    // Executa automaticamente antes de salvar uma nova ficha.
+    // Define a data de emissão e o status inicial, caso não tenham sido informados.
     @PrePersist
     protected void aoCriar() {
         if (this.dataHoraEmissao == null) {
@@ -55,6 +70,7 @@ public class Ficha {
         }
     }
 
+    // Getters e setters permitem acessar e modificar os atributos da ficha.
     public Long getId() {
         return id;
     }

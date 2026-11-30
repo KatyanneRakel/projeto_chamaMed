@@ -10,8 +10,13 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
+// Repository responsável pelas consultas e operações no banco de dados
+// relacionadas às fichas.
+// JpaRepository disponibiliza métodos prontos de CRUD.
 public interface FichaRepository extends JpaRepository<Ficha, Long> {
 
+    // Consulta personalizada em JPQL para buscar as fichas de uma especialidade,
+    // considerando apenas aquelas que possuem o status informado.
     @Query("""
             SELECT f FROM Ficha f
             WHERE f.especialidade.id = :especialidadeId
@@ -22,11 +27,16 @@ public interface FichaRepository extends JpaRepository<Ficha, Long> {
               f.id ASC
             """)
     List<Ficha> buscarFilaOrdenada(
+            // Identifica a especialidade cuja fila será consultada.
             @Param("especialidadeId") Long especialidadeId,
+            // Filtra as fichas pelo status desejado.
             @Param("status") StatusFicha status,
+            // Identifica qual prioridade deve ter preferência na ordenação.
             @Param("preferencial") PrioridadeFicha preferencial
     );
 
+    // Método que busca a próxima ficha disponível para atendimento.
+    // Retorna a primeira ficha da fila já ordenada.
     default Optional<Ficha> buscarProximaFicha(Long especialidadeId) {
         return buscarFilaOrdenada(
                 especialidadeId,
