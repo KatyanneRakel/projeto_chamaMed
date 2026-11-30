@@ -1,5 +1,6 @@
 package chamamed.uniesp.Entity;
 
+import chamamed.uniesp.Enum.PrioridadeFicha;
 import chamamed.uniesp.Enum.StatusFicha;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
@@ -8,14 +9,15 @@ import java.time.LocalDateTime;
 
 @Entity
 public class Ficha {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private int id;
+    private Long id;
 
     @Column(nullable = false, unique = true)
     private String numeroFicha;
 
-    @NotNull(message = "Paciente obrigatorio")
+    @NotNull(message = "O paciente é obrigatório")
     @ManyToOne(optional = false)
     @JoinColumn(name = "paciente_id", nullable = false)
     private PacienteEntity paciente;
@@ -51,22 +53,28 @@ public class Ficha {
         if (this.status == null) {
             this.status = StatusFicha.AGUARDANDO;
         }
-}
+    }
+
     public Long getId() {
         return id;
     }
+
     public String getNumeroFicha() {
         return numeroFicha;
     }
+
     public void setNumeroFicha(String numeroFicha) {
         this.numeroFicha = numeroFicha;
     }
+
     public PacienteEntity getPaciente() {
         return paciente;
     }
+
     public void setPaciente(PacienteEntity paciente) {
         this.paciente = paciente;
     }
+
     public Especialidade getEspecialidade() {
         return especialidade;
     }
@@ -123,4 +131,3 @@ public class Ficha {
         this.motivoCancelamento = motivoCancelamento;
     }
 }
-
