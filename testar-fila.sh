@@ -3,7 +3,7 @@
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
-RUN_ID="$(date +%s)$$"
+RUN_SUFFIX="$(printf '%03d' "$(( $$ % 1000 ))")"
 HTTP_CODE=""
 HTTP_BODY=""
 TEST_COUNT=0
@@ -25,6 +25,38 @@ else
     COLOR_RESET=""
 fi
 
+usage() {
+    cat <<'HELP'
+Uso:
+  ./testar-fila.sh                         Executa o teste completo
+  ./testar-fila.sh ajuda                  Mostra esta ajuda
+
+Comandos individuais:
+  adicionar_especialidade '<JSON>' [HTTP]
+  adicionar_paciente '<JSON>' [HTTP]
+  adicionar_ficha '<JSON>' [HTTP]
+  consultar_fila <id_especialidade> [HTTP]
+  chamar_proxima <id_especialidade> [HTTP]
+  concluir_ficha <id_ficha> [HTTP]
+  cancelar_ficha <id_ficha> '<JSON>' [HTTP]
+
+Exemplos:
+  ./testar-fila.sh adicionar_especialidade '{"nome":"clinica Geral"}'
+  ./testar-fila.sh adicionar_paciente '{"nome":"Maria Costa","cpf":"52998224725","dataNasc":"2000-12-01","telefone":"11987654321"}'
+  ./testar-fila.sh adicionar_ficha '{"pacienteId":1,"especialidadeId":1,"prioridade":"ATENDIMENTO_GERAL"}'
+  ./testar-fila.sh consultar_fila 1
+  ./testar-fila.sh chamar_proxima 1
+  ./testar-fila.sh chamar_proxima 1 409
+  ./testar-fila.sh concluir_ficha 3
+  ./testar-fila.sh cancelar_ficha 3 '{"justificar":"Paciente desistiu"}'
+
+O último argumento HTTP é opcional. Se omitido, o script espera o status normal
+de sucesso do comando. Use, por exemplo, 409 para testar um conflito esperado.
+O servidor deve estar rodando. A URL padrão é http://localhost:8080; altere-a
+definindo BASE_URL antes de chamar o script.
+HELP
+}
+
 print_body() {
     if [[ -z "$HTTP_BODY" ]]; then
         printf '    (sem corpo)\n'
@@ -44,6 +76,7 @@ request() {
     local expected_code="$4"
     local data="${5:-}"
     local response
+    local received_color
 
     if [[ -n "$data" ]]; then
         if ! response=$(curl -sS -X "$method" "$BASE_URL$path" \
@@ -71,7 +104,14 @@ request() {
     printf '%bTESTE %02d%b - %s\n' \
         "$COLOR_BOLD$COLOR_CYAN" "$TEST_COUNT" "$COLOR_RESET" "$label"
     printf '  Método: %s\n  Rota:   %s\n' "$method" "$path"
-    printf '  HTTP esperado: %s\n  HTTP recebido: %s\n' "$expected_code" "$HTTP_CODE"
+    printf '  HTTP esperado: %b%s%b\n' "$COLOR_YELLOW" "$expected_code" "$COLOR_RESET"
+
+    if [[ "$HTTP_CODE" == "$expected_code" ]]; then
+        received_color="$COLOR_GREEN"
+    else
+        received_color="$COLOR_RED"
+    fi
+    printf '  HTTP recebido: %b%s%b\n' "$received_color" "$HTTP_CODE" "$COLOR_RESET"
     printf '  Resposta:\n'
     print_body
 
@@ -105,80 +145,164 @@ check_value() {
         "$COLOR_GREEN" "$COLOR_RESET" "$label" "$expected"
 }
 
-SPECIALTY_NAME="Teste fila $RUN_ID"
-CPF="999$RUN_ID"
+require_arguments() {
+    local command_name="$1"
+    local minimum="$2"
+    local maximum="$3"
+    shift 3
 
-request "Criar especialidade" POST "/especialidades" 201 \
-    "{\"nome\":\"$SPECIALTY_NAME\"}"
-SPECIALTY_ID="$(json_field id "$HTTP_BODY")"
-if [[ -z "$SPECIALTY_ID" ]]; then
-    echo "FAIL: a resposta da especialidade não contém id" >&2
-    exit 1
+    if [[ "$#" -lt "$minimum" || "$#" -gt "$maximum" ]]; then
+        printf '%b[ERRO]%b Argumentos inválidos para "%s".\n\n' \
+            "$COLOR_RED" "$COLOR_RESET" "$command_name" >&2
+        usage >&2
+        exit 2
+    fi
+}
+
+print_summary() {
+    printf '\n%b========================================%b\n' "$COLOR_CYAN" "$COLOR_RESET"
+    printf '%bRESUMO%b\n' "$COLOR_BOLD" "$COLOR_RESET"
+    printf 'Requisições: %d\nVerificações aprovadas: %d\n' "$TEST_COUNT" "$PASS_COUNT"
+    printf '%b[SUCESSO]%b Operação concluída.\n' "$COLOR_GREEN" "$COLOR_RESET"
+}
+
+run_full_suite() {
+    local specialty_name="clinica Geral $RUN_SUFFIX"
+    local cpf="52998224$RUN_SUFFIX"
+    local specialty_id
+    local patient_id
+    local general_ticket_id
+    local preferred_ticket_id
+    local called_ticket_id
+    local called_priority
+    local called_status
+    local general_called_id
+    local first_priority
+    local empty_queue_size
+
+    request "Adicionar especialidade" POST "/especialidades" 201 \
+        "{\"nome\":\"$specialty_name\"}"
+    specialty_id="$(json_field id "$HTTP_BODY")"
+    if [[ -z "$specialty_id" ]]; then
+        printf '%b[FAIL]%b Resposta da especialidade sem id.\n' "$COLOR_RED" "$COLOR_RESET" >&2
+        exit 1
+    fi
+
+    request "Adicionar paciente" POST "/pacientes" 201 \
+        "{\"nome\":\"Maria Costa\",\"cpf\":\"$cpf\",\"dataNasc\":\"2000-12-01\",\"telefone\":\"11987654321\"}"
+    patient_id="$(json_field id "$HTTP_BODY")"
+    if [[ -z "$patient_id" ]]; then
+        printf '%b[FAIL]%b Resposta do paciente sem id.\n' "$COLOR_RED" "$COLOR_RESET" >&2
+        exit 1
+    fi
+
+    request "Adicionar ficha geral" POST "/fichas" 201 \
+        "{\"pacienteId\":$patient_id,\"especialidadeId\":$specialty_id,\"prioridade\":\"ATENDIMENTO_GERAL\"}"
+    general_ticket_id="$(json_field id "$HTTP_BODY")"
+
+    request "Adicionar ficha preferencial" POST "/fichas" 201 \
+        "{\"pacienteId\":$patient_id,\"especialidadeId\":$specialty_id,\"prioridade\":\"ATENDIMENTO_PREFERENCIAL\"}"
+    preferred_ticket_id="$(json_field id "$HTTP_BODY")"
+
+    request "Consultar fila e conferir prioridade" GET \
+        "/fichas/fila/$specialty_id" 200
+    first_priority="$(python3 -c \
+        'import json, sys; data = json.load(sys.stdin); print(data[0]["prioridade"] if data else "")' \
+        <<< "$HTTP_BODY")"
+    check_value "Ficha preferencial aparece primeiro" \
+        "$first_priority" "ATENDIMENTO_PREFERENCIAL"
+
+    request "Recusar conclusão de ficha aguardando" PATCH \
+        "/fichas/$general_ticket_id/concluir" 409
+
+    request "Chamar próxima ficha" POST \
+        "/fichas/chamar-proxima/$specialty_id" 200
+    called_ticket_id="$(json_field id "$HTTP_BODY")"
+    called_priority="$(json_field prioridade "$HTTP_BODY")"
+    called_status="$(json_field status "$HTTP_BODY")"
+    check_value "Ficha preferencial correta chamada" \
+        "$called_ticket_id" "$preferred_ticket_id"
+    check_value "Prioridade chamada" "$called_priority" "ATENDIMENTO_PREFERENCIAL"
+    check_value "Status após chamada" "$called_status" "CHAMADA"
+
+    request "Recusar segunda chamada enquanto há ficha ativa" POST \
+        "/fichas/chamar-proxima/$specialty_id" 409
+
+    request "Concluir ficha chamada" PATCH \
+        "/fichas/$called_ticket_id/concluir" 200
+    check_value "Status após conclusão" \
+        "$(json_field status "$HTTP_BODY")" "CONCLUIDA"
+
+    request "Chamar ficha geral" POST \
+        "/fichas/chamar-proxima/$specialty_id" 200
+    general_called_id="$(json_field id "$HTTP_BODY")"
+    check_value "Ficha geral correta chamada" "$general_called_id" "$general_ticket_id"
+    check_value "Prioridade da próxima ficha" \
+        "$(json_field prioridade "$HTTP_BODY")" "ATENDIMENTO_GERAL"
+
+    request "Cancelar ficha chamada" PATCH \
+        "/fichas/$general_called_id/cancelar" 200 \
+        '{"justificar":"Paciente desistiu"}'
+    check_value "Status após cancelamento" \
+        "$(json_field status "$HTTP_BODY")" "CANCELADA"
+
+    request "Consultar fila vazia" GET "/fichas/fila/$specialty_id" 200
+    empty_queue_size="$(python3 -c \
+        'import json, sys; print(len(json.load(sys.stdin)))' <<< "$HTTP_BODY")"
+    check_value "Quantidade de fichas aguardando" "$empty_queue_size" "0"
+
+    request "Recusar chamada com fila vazia" POST \
+        "/fichas/chamar-proxima/$specialty_id" 404
+}
+
+COMMAND="${1:-testar_tudo}"
+if [[ "$#" -gt 0 ]]; then
+    shift
 fi
 
-request "Criar paciente" POST "/pacientes" 201 \
-    "{\"nome\":\"Paciente Teste\",\"cpf\":\"$CPF\",\"dataNasc\":\"1990-01-01\",\"telefone\":\"11999999999\"}"
-PATIENT_ID="$(json_field id "$HTTP_BODY")"
-if [[ -z "$PATIENT_ID" ]]; then
-    echo "FAIL: a resposta do paciente não contém id" >&2
-    exit 1
-fi
+case "$COMMAND" in
+    testar_tudo|suite)
+        require_arguments "$COMMAND" 0 0 "$@"
+        run_full_suite
+        ;;
+    ajuda|help|-h|--help)
+        usage
+        exit 0
+        ;;
+    adicionar_especialidade)
+        require_arguments "$COMMAND" 1 2 "$@"
+        request "Adicionar especialidade" POST "/especialidades" "${2:-201}" "$1"
+        ;;
+    adicionar_paciente)
+        require_arguments "$COMMAND" 1 2 "$@"
+        request "Adicionar paciente" POST "/pacientes" "${2:-201}" "$1"
+        ;;
+    adicionar_ficha|adicionar_a_fila)
+        require_arguments "$COMMAND" 1 2 "$@"
+        request "Adicionar ficha à fila" POST "/fichas" "${2:-201}" "$1"
+        ;;
+    consultar_fila)
+        require_arguments "$COMMAND" 1 2 "$@"
+        request "Consultar fila" GET "/fichas/fila/$1" "${2:-200}"
+        ;;
+    chamar_proxima)
+        require_arguments "$COMMAND" 1 2 "$@"
+        request "Chamar próxima ficha" POST "/fichas/chamar-proxima/$1" "${2:-200}"
+        ;;
+    concluir_ficha)
+        require_arguments "$COMMAND" 1 2 "$@"
+        request "Concluir ficha" PATCH "/fichas/$1/concluir" "${2:-200}"
+        ;;
+    cancelar_ficha)
+        require_arguments "$COMMAND" 2 3 "$@"
+        request "Cancelar ficha" PATCH "/fichas/$1/cancelar" "${3:-200}" "$2"
+        ;;
+    *)
+        printf '%b[ERRO]%b Comando desconhecido: %s\n\n' \
+            "$COLOR_RED" "$COLOR_RESET" "$COMMAND" >&2
+        usage >&2
+        exit 2
+        ;;
+esac
 
-request "Emitir ficha geral" POST "/fichas" 201 \
-    "{\"pacienteId\":$PATIENT_ID,\"especialidadeId\":$SPECIALTY_ID,\"prioridade\":\"ATENDIMENTO_GERAL\"}"
-GENERAL_TICKET_ID="$(json_field id "$HTTP_BODY")"
-
-request "Emitir ficha preferencial" POST "/fichas" 201 \
-    "{\"pacienteId\":$PATIENT_ID,\"especialidadeId\":$SPECIALTY_ID,\"prioridade\":\"ATENDIMENTO_PREFERENCIAL\"}"
-PREFERRED_TICKET_ID="$(json_field id "$HTTP_BODY")"
-
-request "Consultar fila e conferir prioridade" GET \
-    "/fichas/fila/$SPECIALTY_ID" 200
-FIRST_PRIORITY="$(python3 -c \
-    'import json, sys; data = json.load(sys.stdin); print(data[0]["prioridade"] if data else "")' \
-    <<< "$HTTP_BODY")"
-check_value "Ficha preferencial aparece primeiro" "$FIRST_PRIORITY" "ATENDIMENTO_PREFERENCIAL"
-
-request "Recusar conclusão de ficha aguardando" PATCH \
-    "/fichas/$GENERAL_TICKET_ID/concluir" 409
-
-request "Chamar próxima ficha" POST \
-    "/fichas/chamar-proxima/$SPECIALTY_ID" 200
-CALLED_TICKET_ID="$(json_field id "$HTTP_BODY")"
-CALLED_PRIORITY="$(json_field prioridade "$HTTP_BODY")"
-CALLED_STATUS="$(json_field status "$HTTP_BODY")"
-check_value "A ficha preferencial correta foi chamada" "$CALLED_TICKET_ID" "$PREFERRED_TICKET_ID"
-check_value "A ficha chamada é a preferencial" "$CALLED_PRIORITY" "ATENDIMENTO_PREFERENCIAL"
-check_value "Status após chamada" "$CALLED_STATUS" "CHAMADA"
-
-request "Recusar segunda chamada enquanto há ficha ativa" POST \
-    "/fichas/chamar-proxima/$SPECIALTY_ID" 409
-
-request "Concluir ficha chamada" PATCH \
-    "/fichas/$CALLED_TICKET_ID/concluir" 200
-check_value "Status após conclusão" "$(json_field status "$HTTP_BODY")" "CONCLUIDA"
-
-request "Chamar a ficha geral" POST \
-    "/fichas/chamar-proxima/$SPECIALTY_ID" 200
-GENERAL_CALLED_ID="$(json_field id "$HTTP_BODY")"
-check_value "A ficha geral correta foi chamada" "$GENERAL_CALLED_ID" "$GENERAL_TICKET_ID"
-check_value "A próxima ficha é a geral" \
-    "$(json_field prioridade "$HTTP_BODY")" "ATENDIMENTO_GERAL"
-
-request "Cancelar ficha chamada" PATCH \
-    "/fichas/$GENERAL_CALLED_ID/cancelar" 200 \
-    '{"justificar":"Cancelamento de teste automático"}'
-check_value "Status após cancelamento" "$(json_field status "$HTTP_BODY")" "CANCELADA"
-
-request "Consultar fila vazia" GET "/fichas/fila/$SPECIALTY_ID" 200
-EMPTY_QUEUE_SIZE="$(python3 -c 'import json, sys; print(len(json.load(sys.stdin)))' <<< "$HTTP_BODY")"
-check_value "Quantidade de fichas aguardando" "$EMPTY_QUEUE_SIZE" "0"
-
-request "Recusar chamada com fila vazia" POST \
-    "/fichas/chamar-proxima/$SPECIALTY_ID" 404
-
-printf '\n%b========================================%b\n' "$COLOR_CYAN" "$COLOR_RESET"
-printf '%bRESUMO%b\n' "$COLOR_BOLD" "$COLOR_RESET"
-printf 'Testes HTTP: %d\nVerificações aprovadas: %d\n' "$TEST_COUNT" "$PASS_COUNT"
-printf '%b[SUCESSO]%b Todos os testes da fila passaram.\n' \
-    "$COLOR_GREEN" "$COLOR_RESET"
+print_summary
