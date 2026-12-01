@@ -2,8 +2,8 @@ package chamamed.uniesp.Service;
 
 import chamamed.uniesp.Dto.CancelarFichaRequest;
 import chamamed.uniesp.Dto.EmitirFichaRequest;
-import chamamed.uniesp.Entity.Especialidade;
-import chamamed.uniesp.Entity.Ficha;
+import chamamed.uniesp.Entity.EspecialidadeEntity;
+import chamamed.uniesp.Entity.FichaEntity;
 import chamamed.uniesp.Entity.PacienteEntity;
 import chamamed.uniesp.Enum.PrioridadeFicha;
 import chamamed.uniesp.Enum.StatusFicha;
@@ -38,15 +38,15 @@ public class FichaService {
     }
 
     // Emite uma nova ficha para um paciente e uma especialidade.
-    public Ficha emitirFicha(EmitirFichaRequest request) {
+    public FichaEntity emitirFicha(EmitirFichaRequest request) {
         // Verifica se o paciente informado existe no banco.
         PacienteEntity paciente = pacienteRepository.findById(request.getPacienteId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Paciente não encontrado"));
 
         // Busca a especialidade e verifica se ela existe.
-        Especialidade especialidade = buscarEspecialidade(request.getEspecialidadeId());
+        EspecialidadeEntity especialidade = buscarEspecialidade(request.getEspecialidadeId());
 
-        Ficha ficha = new Ficha();
+        FichaEntity ficha = new FichaEntity();
         ficha.setNumeroFicha("F-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase()); // Gera um número de identificação aleatório para a ficha.
         ficha.setPaciente(paciente);
         ficha.setEspecialidade(especialidade);
@@ -60,7 +60,7 @@ public class FichaService {
 
     // Consulta as fichas que ainda estão aguardando atendimento
     // para uma determinada especialidade.
-    public List<Ficha> consultarFila(Long especialidadeId) {
+    public List<FichaEntity> consultarFila(Long especialidadeId) {
         buscarEspecialidade(especialidadeId);
         // Delega ao repository a busca e a ordenação por prioridade e horário.
         return fichaRepository.buscarFilaOrdenada(
@@ -71,17 +71,19 @@ public class FichaService {
     }
 
     // Localiza e chama a próxima ficha da fila.
-    public Ficha chamarProxima(Long especialidadeId) {
+    public FichaEntity chamarProxima(Long especialidadeId) {
         buscarEspecialidade(especialidadeId);
 
-        // Busca a próxima ficha disponível. Se a fila estiver vazia, retorna erro 404.
-        Ficha ficha = fichaRepository.buscarProximaFicha(especialidadeId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "A fila está vazia"));
+        if (fichaRepository.existsByEspecialidade_IdAndStatus(especialidadeId, StatusFicha.CHAMADA)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Já existe uma ficha chamada para esta especialidade"
+            );
+        }
 
         // Busca a próxima ficha disponível. Se a fila estiver vazia, retorna erro 404.
-        if (ficha.getStatus() == StatusFicha.CONCLUIDA || ficha.getStatus() == StatusFicha.CANCELADA) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ficha concluída ou cancelada não pode ser chamada");
-        }
+        FichaEntity ficha = fichaRepository.buscarProximaFicha(especialidadeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "A fila está vazia"));
 
         // Atualiza o status e registra o horário da chamada.
         ficha.setStatus(StatusFicha.CHAMADA);
@@ -90,20 +92,22 @@ public class FichaService {
     }
 
     // Finaliza o atendimento de uma ficha.
-    public Ficha concluirAtendimento(Long fichaId) {
-        Ficha ficha = buscarFicha(fichaId);
+    public FichaEntity concluirAtendimento(Long fichaId) {
+        FichaEntity ficha = buscarFicha(fichaId);
 
-        // Uma ficha cancelada não pode ser concluída.
-        if (ficha.getStatus() == StatusFicha.CANCELADA) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ficha cancelada não pode ser concluída");
+        if (ficha.getStatus() != StatusFicha.CHAMADA) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Somente fichas chamadas podem ser concluídas"
+            );
         }
 
         ficha.setStatus(StatusFicha.CONCLUIDA);
         return fichaRepository.save(ficha);
     }
     // Cancela uma ficha e registra o motivo e o horário do cancelamento.
-    public Ficha cancelarFicha(Long fichaId, CancelarFichaRequest request) {
-        Ficha ficha = buscarFicha(fichaId);
+    public FichaEntity cancelarFicha(Long fichaId, CancelarFichaRequest request) {
+        FichaEntity ficha = buscarFicha(fichaId);
 
         // Impede o cancelamento de uma ficha que já foi concluída.
         if (ficha.getStatus() == StatusFicha.CONCLUIDA) {
@@ -128,13 +132,13 @@ public class FichaService {
 
     // Método auxiliar para buscar uma especialidade pelo ID.
     // É reutilizado para evitar repetir a mesma validação em vários métodos.
-    private Especialidade buscarEspecialidade(Long id) {
+    private EspecialidadeEntity buscarEspecialidade(Long id) {
         return especialidadeRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Especialidade não encontrada"));
     }
 
     // Método auxiliar para buscar uma ficha pelo ID.
-    private Ficha buscarFicha(Long id) {
+    private FichaEntity buscarFicha(Long id) {
         return fichaRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ficha não encontrada"));
     }

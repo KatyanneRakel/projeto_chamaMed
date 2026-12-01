@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 // @Entity indica que essa classe representa uma entidade do banco de dados.
 // O JPA utilizará essa classe para mapear os registros da tabela.
 @Entity
-public class Especialidade {
+public class EspecialidadeEntity {
     // @Id indica que esse atributo é a chave primária da tabela.
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -22,12 +22,12 @@ public class Especialidade {
 
     // Construtor vazio.
     // É necessário para que o JPA consiga criar objetos dessa entidade.
-    public Especialidade() {
+    public EspecialidadeEntity() {
     }
 
     // Construtor que recebe o nome da especialidade.
     // Permite criar um objeto já informando seu nome.
-    public Especialidade(String nome) {
+    public EspecialidadeEntity(String nome) {
         this.nome = nome;
     }
 

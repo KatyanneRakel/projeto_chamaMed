@@ -2,7 +2,7 @@ package chamamed.uniesp.Controller;
 
 import chamamed.uniesp.Dto.CancelarFichaRequest;
 import chamamed.uniesp.Dto.EmitirFichaRequest;
-import chamamed.uniesp.Entity.Ficha;
+import chamamed.uniesp.Entity.FichaEntity;
 import chamamed.uniesp.Service.FichaService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -28,7 +28,7 @@ public class FichaController {
 
      //Define um endpoint POST para emitir uma nova ficha
     @PostMapping
-    public ResponseEntity<Ficha> emitir(@Valid @RequestBody EmitirFichaRequest request) {
+    public ResponseEntity<FichaEntity> emitir(@Valid @RequestBody EmitirFichaRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(fichaService.emitirFicha(request));
     }
 
@@ -36,28 +36,28 @@ public class FichaController {
     //Define um endpoint GET para consultar a fila de uma especialidade
     //o Id da especialidade sera recebida diretamente pela URL
     @GetMapping("/fila/{especialidadeId}")
-    public List<Ficha> consultarFila(@PathVariable Long especialidadeId) {
+    public List<FichaEntity> consultarFila(@PathVariable Long especialidadeId) {
         return fichaService.consultarFila(especialidadeId);
     }
 
 
     //Define um endpoint POST para chamar o proximo da fila
     @PostMapping("/chamar-proxima/{especialidadeId}")
-    public Ficha chamarProxima(@PathVariable Long especialidadeId) {
+    public FichaEntity chamarProxima(@PathVariable Long especialidadeId) {
         return fichaService.chamarProxima(especialidadeId);
     }
 
 
     //Define um endpoint PATCH para concluir o atendimento de uma ficha
     @PatchMapping("/{fichaId}/concluir")
-    public Ficha concluir(@PathVariable Long fichaId) {
+    public FichaEntity concluir(@PathVariable Long fichaId) {
         return fichaService.concluirAtendimento(fichaId);
     }
 
 
     //Define um endpoint PATCH para cancelar uma ficha
     @PatchMapping("/{fichaId}/cancelar")
-    public Ficha cancelar(@PathVariable Long fichaId, @Valid @RequestBody CancelarFichaRequest request) {
+    public FichaEntity cancelar(@PathVariable Long fichaId, @Valid @RequestBody CancelarFichaRequest request) {
         return fichaService.cancelarFicha(fichaId, request);
     }
 }

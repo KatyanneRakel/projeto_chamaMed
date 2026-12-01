@@ -1,6 +1,6 @@
 package chamamed.uniesp.Controller;
 
-import chamamed.uniesp.Entity.Especialidade;
+import chamamed.uniesp.Entity.EspecialidadeEntity;
 import chamamed.uniesp.Repository.EspecialidadeRepository;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -32,8 +32,8 @@ public class EspecialidadeController {
      // Utilizado para o cadastro de novas especialidades
 
     @PostMapping
-    public ResponseEntity<Especialidade> criar(@Valid @RequestBody Especialidade especialidade) {
-        Especialidade salva = especialidadeRepository.save(especialidade);
+    public ResponseEntity<EspecialidadeEntity> criar(@Valid @RequestBody EspecialidadeEntity especialidade) {
+        EspecialidadeEntity salva = especialidadeRepository.save(especialidade);
         return ResponseEntity.status(HttpStatus.CREATED).body(salva);
     }
 
@@ -42,7 +42,7 @@ public class EspecialidadeController {
      // Utilizado para consultar todas as especialidades cadastradas
 
     @GetMapping
-    public List<Especialidade> listar() {
+    public List<EspecialidadeEntity> listar() {
         return especialidadeRepository.findAll();
     }
 }
