@@ -1,6 +1,6 @@
 package chamamed.uniesp.Entity;
 
-public class Medico {
+public class MedicoEntity {
     String nome;
     String crm;
     String especialidade;

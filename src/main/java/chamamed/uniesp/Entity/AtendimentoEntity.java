@@ -1,4 +1,4 @@
 package chamamed.uniesp.Entity;
 
-public class Atendimento {
+public class AtendimentoEntity {
 }

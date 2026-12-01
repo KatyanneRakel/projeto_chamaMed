@@ -1,6 +1,6 @@
 package chamamed.uniesp.Repository;
 
-import chamamed.uniesp.Entity.Ficha;
+import chamamed.uniesp.Entity.FichaEntity;
 import chamamed.uniesp.Enum.PrioridadeFicha;
 import chamamed.uniesp.Enum.StatusFicha;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,12 +13,12 @@ import java.util.Optional;
 // Repository responsável pelas consultas e operações no banco de dados
 // relacionadas às fichas.
 // JpaRepository disponibiliza métodos prontos de CRUD.
-public interface FichaRepository extends JpaRepository<Ficha, Long> {
+public interface FichaRepository extends JpaRepository<FichaEntity, Long> {
 
     // Consulta personalizada em JPQL para buscar as fichas de uma especialidade,
     // considerando apenas aquelas que possuem o status informado.
     @Query("""
-            SELECT f FROM Ficha f
+            SELECT f FROM FichaEntity f
             WHERE f.especialidade.id = :especialidadeId
               AND f.status = :status
             ORDER BY
@@ -26,7 +26,7 @@ public interface FichaRepository extends JpaRepository<Ficha, Long> {
               f.dataHoraEmissao ASC,
               f.id ASC
             """)
-    List<Ficha> buscarFilaOrdenada(
+    List<FichaEntity> buscarFilaOrdenada(
             // Identifica a especialidade cuja fila será consultada.
             @Param("especialidadeId") Long especialidadeId,
             // Filtra as fichas pelo status desejado.
@@ -37,7 +37,7 @@ public interface FichaRepository extends JpaRepository<Ficha, Long> {
 
     // Método que busca a próxima ficha disponível para atendimento.
     // Retorna a primeira ficha da fila já ordenada.
-    default Optional<Ficha> buscarProximaFicha(Long especialidadeId) {
+    default Optional<FichaEntity> buscarProximaFicha(Long especialidadeId) {
         return buscarFilaOrdenada(
                 especialidadeId,
                 StatusFicha.AGUARDANDO,

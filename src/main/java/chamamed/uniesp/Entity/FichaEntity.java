@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 
 // Define a classe Ficha como uma entidade do banco de dados.
 @Entity
-public class Ficha {
+public class FichaEntity {
 
     // Identificador único da ficha, gerado automaticamente pelo banco.
     @Id
@@ -31,7 +31,7 @@ public class Ficha {
     @NotNull(message = "A especialidade é obrigatória")
     @ManyToOne(optional = false)
     @JoinColumn(name = "especialidade_id", nullable = false)
-    private Especialidade especialidade;
+    private EspecialidadeEntity especialidade;
 
     // Define a prioridade do atendimento utilizando um Enum.
     // Os valores são armazenados como texto no banco de dados.
@@ -91,11 +91,11 @@ public class Ficha {
         this.paciente = paciente;
     }
 
-    public Especialidade getEspecialidade() {
+    public EspecialidadeEntity getEspecialidade() {
         return especialidade;
     }
 
-    public void setEspecialidade(Especialidade especialidade) {
+    public void setEspecialidade(EspecialidadeEntity especialidade) {
         this.especialidade = especialidade;
     }
 
