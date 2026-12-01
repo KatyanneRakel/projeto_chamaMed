@@ -15,6 +15,8 @@ import java.util.Optional;
 // JpaRepository disponibiliza métodos prontos de CRUD.
 public interface FichaRepository extends JpaRepository<FichaEntity, Long> {
 
+    boolean existsByEspecialidade_IdAndStatus(Long especialidadeId, StatusFicha status);
+
     // Consulta personalizada em JPQL para buscar as fichas de uma especialidade,
     // considerando apenas aquelas que possuem o status informado.
     @Query("""

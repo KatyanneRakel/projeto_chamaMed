@@ -4,4 +4,3 @@ public enum PrioridadeFicha {
     ATENDIMENTO_PREFERENCIAL,
     ATENDIMENTO_GERAL
 }
-`

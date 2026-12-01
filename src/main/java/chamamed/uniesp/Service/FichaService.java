@@ -74,14 +74,16 @@ public class FichaService {
     public FichaEntity chamarProxima(Long especialidadeId) {
         buscarEspecialidade(especialidadeId);
 
+        if (fichaRepository.existsByEspecialidade_IdAndStatus(especialidadeId, StatusFicha.CHAMADA)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Já existe uma ficha chamada para esta especialidade"
+            );
+        }
+
         // Busca a próxima ficha disponível. Se a fila estiver vazia, retorna erro 404.
         FichaEntity ficha = fichaRepository.buscarProximaFicha(especialidadeId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "A fila está vazia"));
-
-        // Busca a próxima ficha disponível. Se a fila estiver vazia, retorna erro 404.
-        if (ficha.getStatus() == StatusFicha.CONCLUIDA || ficha.getStatus() == StatusFicha.CANCELADA) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ficha concluída ou cancelada não pode ser chamada");
-        }
 
         // Atualiza o status e registra o horário da chamada.
         ficha.setStatus(StatusFicha.CHAMADA);
@@ -93,9 +95,11 @@ public class FichaService {
     public FichaEntity concluirAtendimento(Long fichaId) {
         FichaEntity ficha = buscarFicha(fichaId);
 
-        // Uma ficha cancelada não pode ser concluída.
-        if (ficha.getStatus() == StatusFicha.CANCELADA) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ficha cancelada não pode ser concluída");
+        if (ficha.getStatus() != StatusFicha.CHAMADA) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Somente fichas chamadas podem ser concluídas"
+            );
         }
 
         ficha.setStatus(StatusFicha.CONCLUIDA);
